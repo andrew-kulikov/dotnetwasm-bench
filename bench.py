@@ -101,12 +101,12 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-def measure(pw, folder, args):
+def load_page(pw, folder, browser, query, timeout):
     if not published(folder):
         raise FileNotFoundError(f"Publish first: {folder}")
     handler = partial(Handler, directory=folder)
     with TemporaryDirectory() as profile, ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        context = pw.chromium.launch_persistent_context(profile, channel=args.browser, headless=True)
+        context = pw.chromium.launch_persistent_context(profile, channel=browser, headless=True)
         Thread(target=server.serve_forever, daemon=True).start()
         page = context.pages[0]
         page.on("pageerror", print)
@@ -114,21 +114,26 @@ def measure(pw, folder, args):
         files = set()
         page.on("response", lambda r: files.add(urlsplit(r.url).path.lstrip("/")) if r.ok else None)
         try:
-            query = f"warmup={args.warmup}&samples={args.samples}&batch={args.batch}"
-            if args.gc_conserve or args.gc_segment_mib:
-                query += f"&gcConserve={args.gc_conserve}&gcSegmentMiB={args.gc_segment_mib}"
             page.goto(f"http://127.0.0.1:{server.server_port}/?{query}")
-            # Reflection and large JSON can take several minutes on CoreCLR WASM.
-            page.wait_for_function("window.result || window.failure", timeout=900_000)
+            page.wait_for_function("window.result || window.failure", timeout=timeout)
             error = page.evaluate("window.failure")
             if error:
                 raise RuntimeError(error)
             result = page.evaluate("window.result")
-            result["browser"] = f"{args.browser} {context.browser.version}"
+            result["browser"] = f"{browser} {context.browser.version}"
         finally:
             server.shutdown()
             context.close()
 
+    return result, files
+
+
+def measure(pw, folder, args):
+    query = f"warmup={args.warmup}&samples={args.samples}&batch={args.batch}"
+    if args.gc_conserve or args.gc_segment_mib:
+        query += f"&gcConserve={args.gc_conserve}&gcSegmentMiB={args.gc_segment_mib}"
+    # Reflection and large JSON can take several minutes on CoreCLR WASM.
+    result, files = load_page(pw, folder, args.browser, query, timeout=900_000)
     code = {name: sizes((folder / name).read_bytes()) for name in sorted(files)
             if name.endswith((".js", ".mjs", ".wasm", ".dll"))}
     if not any(name.endswith(".wasm") for name in code):
@@ -152,15 +157,27 @@ def run_settings(args, workload):
     return args
 
 
-def run(pw, args, framework, runtime, workload):
-    args = run_settings(args, workload)
+def publish(args, framework, runtime, workload):
     site = OUT / framework / runtime / workload / "publish/wwwroot"
     if not args.no_build and (not args.reuse or not published(site)):
         sdk = "DOTNET_12" if framework == "net12.0" else "DOTNET_11"
         dotnet = args.dotnet or os.getenv(sdk, "dotnet")
-        subprocess.run([dotnet, "publish", str(PROJECT), "-c", "Release", "-v:q",
-                        f"-p:BenchFramework={framework}", f"-p:BenchRuntime={runtime}",
-                        f"-p:Workload={workload}"], check=True)
+        command = [dotnet, "publish", str(PROJECT), "-c", "Release", "-v:q",
+                   f"-p:BenchFramework={framework}", f"-p:BenchRuntime={runtime}",
+                   f"-p:Workload={workload}"]
+        if args.compact:
+            OUT.mkdir(exist_ok=True)
+            with TemporaryDirectory(dir=OUT) as build:
+                subprocess.run([*command, f"-p:BaseIntermediateOutputPath={build}/obj/",
+                                f"-p:BaseOutputPath={build}/bin/"], check=True)
+        else:
+            subprocess.run(command, check=True)
+    return site
+
+
+def run(pw, args, framework, runtime, workload):
+    args = run_settings(args, workload)
+    site = publish(args, framework, runtime, workload)
     if args.asset == "payload.json":
         generate_json_file(args.json_mb, site / args.asset)
 
@@ -226,15 +243,25 @@ def suite(args, jobs, progress=None):
     return path, failures
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_build_options(parser):
     parser.add_argument("--dotnet", help="Override DOTNET_11 / DOTNET_12 for this run")
-    parser.add_argument("--all", action="store_true",
-                        help="Run all workloads on all compatible runtimes")
     parser.add_argument("--framework", nargs="+", choices=RUNTIMES)
     parser.add_argument("--runtime", nargs="+", metavar="MODE",
                         choices=sorted({mode for modes in RUNTIMES.values() for mode in modes}),
                         help="%(choices)s")
+    parser.add_argument("--browser", default="chrome", choices=["chrome", "msedge", "chromium"])
+    builds = parser.add_mutually_exclusive_group()
+    builds.add_argument("--no-build", action="store_true", help="Only use published applications")
+    builds.add_argument("--reuse", action="store_true", help="Publish missing applications only")
+    parser.add_argument("--compact", action="store_true",
+                        help="Use temporary bin and obj directories when publishing")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_build_options(parser)
+    parser.add_argument("--all", action="store_true",
+                        help="Run all workloads on all compatible runtimes")
     parser.add_argument("--workload", nargs="+", choices=WORKLOADS,
                         metavar="NAME", help=", ".join(WORKLOADS))
     parser.add_argument("--warmup", type=int, default=3)
@@ -244,10 +271,6 @@ def main():
     parser.add_argument("--gc-conserve", type=int, choices=range(10), default=0, help="GCConserveMemory level")
     parser.add_argument("--gc-segment-mib", type=int, choices=GC_SEGMENTS, default=0,
                         help="Experimental GCSegmentSize in MiB, 0 uses the runtime default")
-    parser.add_argument("--browser", default="chrome", choices=["chrome", "msedge", "chromium"])
-    builds = parser.add_mutually_exclusive_group()
-    builds.add_argument("--no-build", action="store_true", help="Only use published applications")
-    builds.add_argument("--reuse", action="store_true", help="Publish missing applications only")
     args = parser.parse_args()
     frameworks = args.framework or (RUNTIMES if args.all else ["net11.0"])
     workloads = args.workload or (WORKLOADS if args.all else ["GameLoop"])

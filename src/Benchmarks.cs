@@ -3,8 +3,6 @@ using System.Runtime.InteropServices.JavaScript;
 
 public static partial class Benchmarks
 {
-    public static void Main() { }
-
     [JSExport]
     public static async Task<string> Run(int warmup, int samples, int batch)
     {

@@ -33,8 +33,8 @@ def run_jobs(args, jobs):
         running.release()
 
 
-def reports():
-    return {p.name: p for p in sorted(bench.HISTORY.glob("*.csv"), reverse=True)
+def reports(folder=bench.HISTORY):
+    return {p.name: p for p in sorted(folder.glob("*.csv"), reverse=True)
             if p.is_file() and p.stat().st_size}
 
 
@@ -82,8 +82,14 @@ class Dashboard(SimpleHTTPRequestHandler):
             return self.respond(dict(jobs=JOBS, ready=ready, memory=bench.MEMORY_WORKLOADS, reports=list(files),
                                      summary={name: describe(path) for name, path in files.items()},
                                      browser=self.server.browser))
+        folder = bench.HISTORY
+        if path == "/startup":
+            return self.respond(list(reports(folder / "startup")))
+        if path.startswith(("/startup/rows/", "/startup/csv/")):
+            folder /= "startup"
+            path = path.removeprefix("/startup")
         if path.startswith(("/rows/", "/csv/", "/notes/")):
-            file = reports().get(unquote(path.split("/", 2)[2]))
+            file = reports(folder).get(unquote(path.split("/", 2)[2]))
             if not file:
                 return self.send_error(404)
             if path.startswith("/notes/"):
@@ -143,7 +149,7 @@ class Dashboard(SimpleHTTPRequestHandler):
         if not running.acquire(blocking=False):
             return self.respond({"error": "Wait for the current run to finish."}, 409)
         args = SimpleNamespace(**options, browser=self.server.browser, dotnet=None,
-                               no_build=False, reuse=not data.get("rebuild"))
+                               compact=self.server.compact, no_build=False, reuse=not data.get("rebuild"))
         progress = dict(running=True, total=len(jobs), saved=0, failed=0)
         Thread(target=run_jobs, args=(args, jobs)).start()
         self.respond(progress, 202)
@@ -153,10 +159,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8077)
     parser.add_argument("--browser", choices=["chrome", "msedge", "chromium"], default="chrome")
+    parser.add_argument("--compact", action="store_true", help="Use temporary bin and obj directories when publishing")
     args = parser.parse_args()
     handler = partial(Dashboard, directory=bench.ROOT / "dashboard")
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         server.browser = args.browser
+        server.compact = args.compact
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()

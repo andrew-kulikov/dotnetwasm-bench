@@ -23,6 +23,11 @@
     <h1>Runtime comparison</h1>
     <button id="toggle" aria-controls="config" aria-expanded="false">New run</button>
   </div>
+  <nav class="line switch" aria-label="Benchmark results">
+    <a href="#workloads-view" id="workloadTab" aria-current="page">Workloads</a>
+    <a href="#startup" id="startupTab">Startup</a>
+  </nav>
+  <div id="workloadView">
   <form id="config" class="panel" hidden>
     <fieldset id="fields" disabled>
       <div class="grid">
@@ -77,6 +82,28 @@
     <footer>Select a row for details. Green marks a lower time, allocation or download size. WASM capacity is shown without ranking. A dash means no measurement. Use + to compare two runs.</footer>
   </section>
   <p id="empty" class="panel" hidden>No results yet. Choose a workload and run it to start your history.</p>
+  </div>
+  <section id="startupView" hidden>
+    <div class="line section">
+      <h2>Startup history</h2>
+      <div class="line">
+        <button id="startupRefresh">Refresh</button>
+        <a id="startupDownload" download hidden>Download CSV</a>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="line startupTools">
+        <select id="startupRun" aria-label="Startup run" hidden></select>
+        <span id="startupSummary" role="status"></span>
+      </div>
+      <div id="startupResults" hidden>
+        <div class="scroll"><table aria-label="Startup times in milliseconds">
+          <thead id="startupHead"></thead><tbody id="startupRows"></tbody>
+        </table></div>
+        <footer>Times in milliseconds from importing dotnet.js to the first callback from managed Main. Each sample uses a fresh browser profile. Phase medians are calculated independently and may not add up to the median total. Select a heading to sort.</footer>
+      </div>
+    </div>
+  </section>
 </main>
 <dialog id="analysis">
   <form method="dialog"><button aria-label="Close">×</button></form>
@@ -101,7 +128,8 @@
 <dialog id="help">
   <form method="dialog"><button aria-label="Close">×</button></form>
   <h2>How to read the results</h2>
-  <p>Each row shows one workload. Select a row to compare builds across metrics. Timing excludes the build and warmup.</p>
+  <p><b>Startup.</b> Import covers loading the JavaScript module after any HTML preload. Create covers runtime initialization. Main includes the first callback from managed code. Total excludes browser launch and HTML navigation. P95 uses the nearest rank, so it equals the maximum for ten samples.</p>
+  <p>Each row in Workloads shows one workload. Select a row to compare builds across metrics. Timing excludes the build and warmup.</p>
   <p><b>Timing.</b> Each sample is the mean time per call in a batch. Median and p95 use these sample means. Increase the batch size for very short operations.</p>
   <p><b>Memory.</b> Allocations count managed bytes per call. Heap measurements are sampled between batches. Heap rise is the highest sample minus the post-warmup baseline. GC counts collections by generation.</p>
   <p><b>GC settings.</b> Select HeapGrowth or AssetChurn with CoreCLR or Native AOT. Conserve (0–9) trades more collections for lower memory use. Segment size is an experimental startup request, not the actual large object segment size. Rebuild once if using older apps.</p>

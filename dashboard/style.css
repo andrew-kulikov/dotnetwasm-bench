@@ -50,6 +50,13 @@ input[type=checkbox] {margin:0; width:16px; height:16px; accent-color:var(--acce
 #refresh {width:36px; padding:0}
 .plain {border:0; color:var(--accent); height:34px}
 .views {border-top:1px solid var(--line); padding:14px 24px; flex-wrap:wrap}
+.switch {width:fit-content; gap:4px; background:#e9ebf4; padding:4px; border-radius:10px; margin-bottom:18px}
+.switch a {height:34px; min-width:106px; border:none; background:transparent; color:#515c72}
+.switch a[aria-current] {background:white; color:var(--accent); box-shadow:0 1px 4px #1c245021}
+.startupTools {padding:16px 24px; flex-wrap:wrap; color:var(--dim); font-size:13px}
+#startupRun {width:auto; max-width:100%; margin:0}
+#startupView .section {flex-wrap:wrap}
+#startupView .plot span {min-width:54px}
 #tabs {padding:4px; background:#f1f3f8; border-radius:10px; gap:3px}
 #tabs button {border:0; font-size:13px; height:31px; background:transparent; color:#58637b}
 #tabs button[aria-pressed=true] {background:white; color:var(--accent); box-shadow:0 1px 4px #1c245021; border-radius:7px}

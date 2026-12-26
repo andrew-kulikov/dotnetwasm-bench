@@ -136,20 +136,30 @@ function render() {
 
     for (const button of $('tabs').children)
         button.setAttribute('aria-pressed', button.dataset.tab === tab);
+    const visible = columns[tab].filter(([key]) => data.some(r => has(r, key)));
+    if (!visible.some(([key]) => key === metric)) metric = visible[0][0];
+    runtimeTable($('head'), $('details'), data, visible, metric, key => {
+        metric = key;
+        render();
+    }, comparing);
+    $('legend').textContent = (comparing ? $('summary').textContent + '. ' : '') +
+        'Select a column heading to sort and compare that metric.' +
+        (metric === 'retained_delta' ? ' Bar length shows the absolute change.' : '');
+}
+
+function runtimeTable(head, body, data, visible, metric, sortBy, comparing = false, format = number) {
     const header = document.createElement('tr');
-    $('head').replaceChildren(header);
+    head.replaceChildren(header);
     for (const label of ['Version', 'Runtime']) {
         const th = document.createElement('th');
         th.textContent = label;
         header.append(th);
     }
-    const visible = columns[tab].filter(([key]) => data.some(r => has(r, key)));
-    if (!visible.some(([key]) => key === metric)) metric = visible[0][0];
     for (const [key, title] of visible) {
         const th = document.createElement('th');
         const button = document.createElement('button');
         button.textContent = title;
-        button.onclick = () => { metric = key; render(); };
+        button.onclick = () => sortBy(key);
         if (metric === key) {
             th.className = 'active';
             th.setAttribute('aria-sort', 'ascending');
@@ -157,14 +167,14 @@ function render() {
         th.append(button);
         header.append(th);
     }
-    $('details').replaceChildren();
+    body.replaceChildren();
     const valueOf = r => has(r, metric) ? Number(r[metric]) : Infinity;
     const max = Math.max(...data.filter(r => has(r, metric)).map(r => Math.abs(r[metric])));
     for (const r of data.sort((a, b) => valueOf(a) - valueOf(b))) {
-        const tr = $('details').insertRow();
+        const tr = body.insertRow();
         const [mode, color] = modes[r.mode] || [r.mode, '#7b869b'];
         tr.style.setProperty('--color', color);
-        tr.title = [r.runtime, r.browser, r.growth_policy, 'Checksum ' + r.checksum].filter(Boolean).join(' · ');
+        tr.title = [r.runtime, r.browser, r.growth_policy, has(r, 'checksum') && 'Checksum ' + r.checksum].filter(Boolean).join(' · ');
         const first = tr.insertCell();
         if (comparing) {
             const tag = document.createElement('span');
@@ -182,7 +192,7 @@ function render() {
                 cell.textContent = '—';
                 continue;
             }
-            const value = number.format(r[key] / divisor);
+            const value = key === 'profiles' ? r[key] : format.format(r[key] / divisor);
             if (key !== metric) {
                 cell.textContent = value;
                 continue;
@@ -193,9 +203,6 @@ function render() {
             cell.querySelector('span').textContent = value;
         }
     }
-    $('legend').textContent = (comparing ? $('summary').textContent + '. ' : '') +
-        'Select a column heading to sort and compare that metric.' +
-        (metric === 'retained_delta' ? ' Bar length shows the absolute change.' : '');
 }
 
 const measures = [
@@ -438,7 +445,83 @@ for (const button of $('tabs').children) {
         render();
     };
 }
-window.addEventListener('unhandledrejection', event => status(event.reason.message, true));
+const startupColumns = [
+    ['startup_ms', 'Median total'], ['p95_ms', 'P95 total'], ['import_ms', 'Import'],
+    ['create_ms', 'Create'], ['main_ms', 'Main'], ['profiles', 'Samples']
+];
+const startupFormat = new Intl.NumberFormat('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+let startupMetric = 'startup_ms';
+
+function summarizeStartup(samples) {
+    const groups = new Map();
+    for (const row of samples) {
+        const key = row.framework + '/' + row.mode;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+    }
+    return [...groups.values()].map(group => {
+        const {framework, mode, browser} = group[0];
+        const n = group.length;
+        const result = {framework, mode, browser, profiles: n};
+        for (const key of ['import_ms', 'create_ms', 'main_ms', 'startup_ms']) {
+            const values = group.map(row => Number(row[key])).sort((a, b) => a - b);
+            result[key] = (values[Math.floor((n - 1) / 2)] + values[Math.floor(n / 2)]) / 2;
+            if (key === 'startup_ms') result.p95_ms = values[Math.ceil(n * .95) - 1];
+        }
+        return result;
+    });
+}
+
+async function showStartup() {
+    const file = $('startupRun').value;
+    $('startupResults').hidden = $('startupDownload').hidden = true;
+    if (!file) {
+        $('startupSummary').textContent = 'No startup reports yet. Run startup.py and refresh.';
+        return;
+    }
+    $('startupSummary').textContent = 'Loading startup samples…';
+    const samples = await request('/startup/rows/' + encodeURIComponent(file));
+    if (file !== $('startupRun').value) return;
+    const data = summarizeStartup(samples);
+    const browsers = unique(samples.map(r => r.browser)).join(', ');
+    $('startupSummary').textContent = [browsers, data.length + (data.length === 1 ? ' runtime' : ' runtimes'), samples.length + ' fresh profiles']
+        .filter(Boolean).join(' · ');
+    $('startupDownload').href = '/startup/csv/' + encodeURIComponent(file);
+    $('startupDownload').download = file;
+    $('startupResults').hidden = $('startupDownload').hidden = false;
+    function sortBy(key) {
+        startupMetric = key;
+        runtimeTable($('startupHead'), $('startupRows'), data, startupColumns, key, sortBy, false, startupFormat);
+    }
+    sortBy(startupMetric);
+}
+
+async function refreshStartup(preferred) {
+    const files = await request('/startup');
+    options('startupRun', files.map(file => [file, date(file)]), preferred || files[0]);
+    $('startupRun').hidden = !files.length;
+    await showStartup();
+}
+
+function selectView() {
+    const startup = location.hash === '#startup';
+    $('workloadView').hidden = $('toggle').hidden = startup;
+    $('startupView').hidden = !startup;
+    $('workloadTab').removeAttribute('aria-current');
+    $('startupTab').removeAttribute('aria-current');
+    $(startup ? 'startupTab' : 'workloadTab').setAttribute('aria-current', 'page');
+    if (startup) refreshStartup($('startupRun').value);
+}
+
+$('startupRun').onchange = showStartup;
+$('startupRefresh').onclick = () => refreshStartup();
+window.addEventListener('hashchange', selectView);
+selectView();
+
+window.addEventListener('unhandledrejection', event => {
+    if ($('startupView').hidden) status(event.reason.message, true);
+    else $('startupSummary').textContent = event.reason.message;
+});
 const query = new URLSearchParams(location.search);
 measure = measures.find(([key]) => key === query.get('metric')) || measure;
 await refresh(query.get('report'), query.get('compare'));

@@ -101,6 +101,42 @@ The HTTP workload uses a 1 MiB JSON payload. Both memory workloads use 448 MiB o
 
 With no arguments, `bench.py` runs GameLoop on .NET 11 CoreCLR. By default the CLI publishes every selected app. Use `--reuse` to publish only missing apps or `--no-build` to require existing builds. Pass `--dotnet <path>` to override both SDK variables for one command. See `& $py bench.py --help` for workload names and filters.
 
+## Choosing a build set
+
+For a quick Mono versus CoreCLR comparison, use .NET 11 so the target framework stays fixed. These eight workloads give 16 isolated publishes. They cover the baseline, simulation, memory pressure, expressions, JSON, reflection metadata, dependency injection and animation.
+
+```powershell
+$compare = @('--all', '--framework', 'net11.0', '--runtime', 'mono', 'coreclr')
+& $py bench.py @compare --compact --workload Empty GameLoop AssetChurn CompiledFuncExpressions Json GenericClassesLevel2 AutofacGeneratedFactories SpineCrowd
+```
+
+- Omit `--workload` for all 25 workloads on the same pair (50 publishes). Use the full 225 when comparing SDKs or AOT modes across the suite.
+- Keep isolated builds for size measurements. For example, the [full run](history/20261226-135045-072938.csv) shows Autofac adding about 335 KiB of Brotli code over Empty on .NET 11 Mono, while GameLoop adds less than 1 KiB. Combining them would hide the individual costs. Memory workloads also use different link settings.
+- Use `--compact` with `bench.py`, `startup.py` or `dashboard.py` to keep published apps and discard temporary `bin` and `obj` trees after each publish. This leaves existing files alone. Rebuilding from scratch can take longer. For repeated runs of unchanged source use `--no-build` or `--reuse`. Neither checks source freshness. For incremental development on one workload, keep the default build directories.
+
+## Measure startup separately
+
+Open [Startup](http://127.0.0.1:8077/#startup) in the dashboard to see the newest startup run. Select an earlier run by timestamp or refresh after a new benchmark. Select a column heading to sort by median total, p95 total or a phase median. With ten samples the nearest-rank p95 is the slowest sample. Download CSV includes every profile.
+
+```powershell
+# .NET 11 Mono interpreter and CoreCLR, ten fresh profiles each
+& $py startup.py --compact
+
+# More repetitions of those same builds
+& $py startup.py --no-build --samples 30
+
+# One Empty publish per compatible framework and runtime
+& $py startup.py --all --compact
+```
+
+[Startup results](history/startup) contain one CSV row per fresh browser profile. The script rotates the runtime order and prints each median. It uses the Empty app and the `?startup` URL flag to invoke managed `Main` directly. It skips workload setup, warmup and timed calls. Rebuild Empty once before using older cached publishes for this test.
+
+- `startup_ms` runs from just before the dynamic import of `dotnet.js` through the first JavaScript callback from managed `Main`, measured with the browser's monotonic clock.
+- `import_ms` covers module import. The HTML preload can start fetching the script before the clock starts.
+- `create_ms` covers runtime initialization including local resource loading. `main_ms` covers invoking the entry point and the first managed-to-JavaScript callback. These three intervals sum to the total per sample.
+
+Browser launch and initial HTML navigation are outside the timer. The server uses loopback HTTP. Compare runs on the same machine and browser with similar background load.
+
 ## Memory and Spine workloads
 
 [Open the full report in the local dashboard](http://127.0.0.1:8077/?report=20261226-135045-072938.csv) · [Spine and memory analysis](history/20261226-135045-072938.md#simulation-and-animation)
