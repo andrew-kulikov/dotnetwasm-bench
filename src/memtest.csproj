@@ -1,0 +1,89 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <InvariantTimezone>true</InvariantTimezone>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <CompressionEnabled>false</CompressionEnabled>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs;Properties/AssemblyInfo.cs" />
+    <Compile Include="Workloads/$(Workload).cs" Condition="Exists('Workloads/$(Workload).cs')" />
+    <Compile Include="Scenarios/$(Workload).cs" Condition="Exists('Scenarios/$(Workload).cs')" />
+    <StaticWebAssetFingerprintPattern Include="JS" Pattern="*.js" Expression="#[.{fingerprint}]!" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Workload)' == 'HeapGrowth'">
+    <DefineConstants>$(DefineConstants);HEAP_GROWTH</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Workload)' == 'AssetChurn'">
+    <DefineConstants>$(DefineConstants);ASSET_CHURN</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MemoryScenario)' == 'true' and '$(UseMonoRuntime)' != 'true'">
+    <DefineConstants>$(DefineConstants);GC_DIAGNOSTICS</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Workload)' == 'SpineBinary' or '$(Workload)' == 'SpineJson' or '$(Workload)' == 'SpineCrowd'">
+    <DefineConstants>$(DefineConstants);SPINE</DefineConstants>
+    <Nullable>annotations</Nullable>
+    <SpineSource>$(SpineRuntimesDir)/spine-csharp/src</SpineSource>
+    <SpineExtension Condition="'$(Workload)' != 'SpineJson'">skel</SpineExtension>
+    <SpineExtension Condition="'$(Workload)' == 'SpineJson'">json</SpineExtension>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(SpineExtension)' != ''">
+    <Compile Include="SpineFixture.cs" />
+    <Compile Include="$(SpineSource)/**/*.cs" Exclude="$(SpineSource)/ColorUnity.cs;$(SpineSource)/ColorMono.cs"
+             Condition="'$(SpineRuntimesDir)' != ''" />
+  </ItemGroup>
+  <Target Name="CheckSpine" BeforeTargets="CoreCompile" Condition="'$(SpineExtension)' != ''">
+    <Error Condition="!Exists('$(SpineSource)/SkeletonJson.cs') or !Exists('$(SpineModelsDir)/raptor-pro.$(SpineExtension)') or !Exists('$(SpineModelsDir)/raptor.atlas')"
+           Text="Set SpineRuntimesDir and SpineModelsDir to the local Spine 4.3 checkout and benchmark Models folder." />
+  </Target>
+  <Target Name="CopySpineData" AfterTargets="Publish" Condition="'$(SpineExtension)' != ''">
+    <Copy SourceFiles="$(SpineModelsDir)/raptor-pro.$(SpineExtension);$(SpineModelsDir)/raptor.atlas;$(SpineRuntimesDir)/LICENSE"
+          DestinationFolder="$(PublishDir)wwwroot/" />
+  </Target>
+
+  <ItemGroup Condition="'$(Workload)' == 'FileStream' or '$(Workload)' == 'Json' or '$(Workload)' == 'RequestLargeJsonAsString'">
+    <Compile Include="JsonData.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Workload)' == 'AutofacGeneratedFactories' or '$(Workload)' == 'AutofacGeneratedFactoriesRegisterEachTime'">
+    <PackageReference Include="Autofac" Version="8.4.0" />
+    <Compile Include="Factories.cs" />
+    <TrimmerRootDescriptor Include="Autofac.LinkDescription.xml" />
+    <CustomAdditionalCompileInputs Include="Autofac.LinkDescription.xml" />
+  </ItemGroup>
+
+  <Target Name="GenerateTypes" BeforeTargets="CoreCompile"
+          Condition="'$(Workload)' == 'GenericClasses' or '$(Workload)' == 'GenericClassesLevel2'">
+    <Exec Command="python generate_test_classes.py &quot;$(IntermediateOutputPath)Types.g.cs&quot;" />
+    <ItemGroup>
+      <Compile Include="GenericClass.cs;$(IntermediateOutputPath)Types.g.cs" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(Workload)' == 'GenericClasses' or '$(Workload)' == 'GenericClassesLevel2'">
+    <TrimmerRootDescriptor Include="LinkDescription.xml" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0' and '$(BenchRuntime)' == 'coreclr' and '$(WasmBuildNative)' == 'true'">
+    <TrimmerRootDescriptor Include="CoreCLR11.LinkDescription.xml" />
+    <CustomAdditionalCompileInputs Include="CoreCLR11.LinkDescription.xml" />
+  </ItemGroup>
+
+  <Target Name="ValidateBenchmark" BeforeTargets="PrepareForBuild;CollectPackageReferences">
+    <Error Condition="'$(TargetFramework)' == 'net10.0' and '$(UseMonoRuntime)' != 'true'"
+           Text="Use mono, mono-jiterpreter or mono-aot for net10.0." />
+    <Error Condition="'$(TargetFramework)' == 'net12.0' and '$(UseMonoRuntime)' == 'true'"
+           Text="Use coreclr or native-aot for net12.0." />
+    <Error Condition="'$(TargetFramework)' == 'net11.0' and '$(BenchRuntime)' == 'native-aot'"
+           Text="Browser Native AOT requires net12.0." />
+    <Error Condition="'$(BenchRuntime)' != 'mono' and '$(BenchRuntime)' != 'mono-jiterpreter' and '$(BenchRuntime)' != 'mono-aot' and '$(BenchRuntime)' != 'coreclr' and '$(BenchRuntime)' != 'native-aot'"
+           Text="Unknown BenchRuntime: $(BenchRuntime)" />
+    <Error Condition="!Exists('Workloads/$(Workload).cs') and !Exists('Scenarios/$(Workload).cs')" Text="Unknown Workload: $(Workload)" />
+  </Target>
+</Project>

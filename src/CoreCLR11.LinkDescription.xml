@@ -1,0 +1,8 @@
+<linker>
+  <!-- The browser host needs SystemJS_ExecuteTimerCallback even in workloads without timers. -->
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.Threading.TimerQueue">
+      <method name="TimerHandler" />
+    </type>
+  </assembly>
+</linker>

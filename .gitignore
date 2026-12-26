@@ -420,3 +420,6 @@ FodyWeavers.xsd
 # App specific files
 .venv
 jsonserver/*.json
+
+/tmp/
+__pycache__/

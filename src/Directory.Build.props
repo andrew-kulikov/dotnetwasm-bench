@@ -1,0 +1,31 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>$(BenchFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <BenchRuntime Condition="'$(BenchRuntime)' == ''">coreclr</BenchRuntime>
+    <Workload Condition="'$(Workload)' == ''">GameLoop</Workload>
+    <MemoryScenario Condition="'$(Workload)' == 'HeapGrowth' or '$(Workload)' == 'AssetChurn'">true</MemoryScenario>
+    <BenchInitialMiB Condition="'$(BenchInitialMiB)' == '' and '$(MemoryScenario)' == 'true'">448</BenchInitialMiB>
+    <BenchGrowthMiB Condition="'$(BenchGrowthMiB)' == '' and '$(MemoryScenario)' == 'true'">100</BenchGrowthMiB>
+    <BenchGrowthMiB Condition="'$(BenchGrowthMiB)' == ''">0</BenchGrowthMiB>
+    <WasmInitialHeapSize Condition="'$(BenchInitialMiB)' != '' and '$(BenchInitialMiB)' != '0'">$([MSBuild]::Multiply($(BenchInitialMiB), 1048576))</WasmInitialHeapSize>
+    <EmccExtraLDFlags Condition="'$(BenchGrowthMiB)' != '0'">$(EmccExtraLDFlags) -sMEMORY_GROWTH_LINEAR_STEP=$([MSBuild]::Multiply($(BenchGrowthMiB), 1048576))</EmccExtraLDFlags>
+
+    <UseMonoRuntime>false</UseMonoRuntime>
+    <UseMonoRuntime Condition="'$(BenchRuntime)' == 'mono' or '$(BenchRuntime)' == 'mono-jiterpreter' or '$(BenchRuntime)' == 'mono-aot'">true</UseMonoRuntime>
+    <BlazorWebAssemblyJiterpreter Condition="'$(BenchRuntime)' == 'mono'">false</BlazorWebAssemblyJiterpreter>
+    <BlazorWebAssemblyJiterpreter Condition="'$(BenchRuntime)' == 'mono-jiterpreter'">true</BlazorWebAssemblyJiterpreter>
+    <RunAOTCompilation Condition="'$(BenchRuntime)' == 'mono-aot'">true</RunAOTCompilation>
+    <PublishAot Condition="'$(BenchRuntime)' == 'native-aot'">true</PublishAot>
+    <!-- Keep the prebuilt .NET 11 CoreCLR runtime unless the memory settings require relinking. -->
+    <WasmBuildNative Condition="'$(TargetFramework)' == 'net11.0' and '$(BenchRuntime)' == 'coreclr'">false</WasmBuildNative>
+    <WasmBuildNative Condition="'$(WasmInitialHeapSize)' != '' or '$(BenchGrowthMiB)' != '0'">true</WasmBuildNative>
+    <RestoreAdditionalProjectSources Condition="'$(TargetFramework)' == 'net12.0'">$(RestoreAdditionalProjectSources);https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/index.json</RestoreAdditionalProjectSources>
+
+    <BenchPath>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'artifacts', '$(TargetFramework)', '$(BenchRuntime)', '$(Workload)'))</BenchPath>
+    <BaseIntermediateOutputPath>$(BenchPath)obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(BenchPath)bin\</BaseOutputPath>
+    <PublishDir>$(BenchPath)publish\</PublishDir>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

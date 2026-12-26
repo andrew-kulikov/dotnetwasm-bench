@@ -1,0 +1,26 @@
+<linker>
+  <assembly fullname="memtest">
+    <type fullname="Entity">
+      <method name=".ctor" />
+    </type>
+  </assembly>
+  <assembly fullname="Autofac">
+    <!-- The default registration sources look these methods up by name. -->
+    <type fullname="Autofac.Core.ImplicitRegistrationSource">
+      <method name="CreateRegistration" />
+    </type>
+    <type fullname="Autofac.Features.Metadata.StronglyTypedMetaRegistrationSource">
+      <method name="CreateMetaRegistration" />
+    </type>
+    <type fullname="Autofac.Features.LazyDependencies.LazyWithMetadataRegistrationSource">
+      <method name="CreateLazyRegistration" />
+    </type>
+    <!-- Func<object, Entity> maps the argument by type and builds a resolve request. -->
+    <type fullname="Autofac.ResolveRequest">
+      <method name=".ctor" />
+    </type>
+    <type fullname="Autofac.TypedParameter">
+      <method name=".ctor" />
+    </type>
+  </assembly>
+</linker>

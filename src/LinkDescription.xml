@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="memtest">
+    <type fullname="TestClass*" />
+    <type fullname="GenericClass`1" preserve="all" />
+  </assembly>
+</linker>

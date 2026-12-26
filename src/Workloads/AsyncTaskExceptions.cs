@@ -1,0 +1,19 @@
+static class Workload
+{
+    public static async ValueTask<int> Run()
+    {
+        int caught = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            try { await Fail(); }
+            catch (InvalidOperationException) { caught++; }
+        }
+        return caught;
+    }
+
+    static async Task Fail()
+    {
+        await Task.Yield();
+        throw new InvalidOperationException("Benchmark");
+    }
+}
