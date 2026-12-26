@@ -1,8 +1,8 @@
 using System.Linq.Expressions;
 
-static class Workload
+sealed class Workload : Benchmark
 {
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         int sum = 0;
         for (int i = 0; i < 100; i++)

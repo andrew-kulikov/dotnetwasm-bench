@@ -21,14 +21,14 @@ Open [the dashboard](http://127.0.0.1:8077). You can browse the checked-in histo
 - Select a run to open it. Use **+** on another run to compare A and B. **Download CSV** saves the primary run. Refresh the history after running benchmarks from a terminal.
 - **Analysis** opens a Markdown file with the same base name as the CSV. Use headings and paragraphs separated by blank lines.
 - **New run** opens the settings. Check any combination of workloads. **Select all** and **Clear** keep your version and runtime filters. **Full run settings** resets the filters and timing options to the `--all` defaults. Press **Run 225** to start. The dashboard reuses published apps and builds missing ones. Select **Rebuild** after changing the source.
-- Leave **Calls per sample** on Auto for three calls per base workload and one per game scenario. HeapGrowth always uses its fixed ramp. GC options appear when the entire selection supports them.
+- Leave **Calls per sample** on Auto for one call for Spine and memory workloads and three for all others. HeapGrowth always uses its fixed ramp. GC options appear when the entire selection supports them.
 - The dashboard saves each completed combination and updates the table during the run. You can close the tab and reopen it while the Python server stays running.
 
 ## Set up the SDKs and browser
 
 Install Chrome or Edge for measurements. Chrome is the default. Pass `--browser msedge` to either Python script for Edge. For `--browser chromium`, run `& $py -m playwright install chromium` first. The dashboard accepts a custom port, for example `--port 9000`.
 
-Set the SDK paths in the shell that starts the dashboard or runner. Both variables fall back to `dotnet` on PATH. The following example assumes SDK 11 is on PATH. Adjust the paths to match your installation. A full publish also needs the [Spine runtime and models](#spine-skeleton-loading-and-animation).
+Set the SDK paths in the shell that starts the dashboard or runner. Both variables fall back to `dotnet` on PATH. The following example assumes SDK 11 is on PATH. Adjust the paths to match your installation.
 
 ```powershell
 $env:DOTNET_11 = 'dotnet'
@@ -41,7 +41,7 @@ $feed = 'https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet12/nuget/v3/i
 
 If you already have the local SDK 11 copy with workloads installed, set `$env:DOTNET_11 = (Resolve-Path .\artifacts\sdk11\dotnet.exe).Path`. The `artifacts/` folder is local. The .NET 12 restore feed is configured in [Directory.Build.props](src/Directory.Build.props). The workload installer needs the feed separately.
 
-To keep local paths between sessions, create an optional `bench.env` next to `bench.py`. Use one unquoted `NAME=path` per line for `DOTNET_11`, `DOTNET_12`, `SpineRuntimesDir` and `SpineModelsDir`. Git ignores this file. Shell variables take precedence.
+To keep local paths between sessions, create an optional `bench.env` next to `bench.py`. Use one unquoted `NAME=path` per line for `DOTNET_11` and `DOTNET_12`. Git ignores this file. Shell variables take precedence.
 
 Use SDK 11 for both net10.0 and net11.0. The SDK 12 alpha used here requested an unavailable 11.0.0-rc.1.26453.118 reference pack for net11.0. Restart the dashboard after setting the environment variables.
 
@@ -63,11 +63,11 @@ Use SDK 11 for both net10.0 and net11.0. The SDK 12 alpha used here requested an
 
 | Workloads | Rows | Warmup batches | Measured batches | Calls per batch |
 | --- | ---: | ---: | ---: | ---: |
-| 20 base workloads | 180 | 3 | 21 | 3 |
+| Other 20 workloads | 180 | 3 | 21 | 3 |
 | AssetChurn, SpineBinary, SpineCrowd, SpineJson | 36 | 3 | 21 | 1 |
 | HeapGrowth | 9 | 0 | 64 | 1 |
 
-The HTTP workload uses a 1 MiB JSON payload. Both memory scenarios use 448 MiB of initial capacity, 100 MiB linear increments and default GC settings. Explicit timing options override the defaults except for the fixed HeapGrowth ramp. Filters narrow the selection and keep the same per-workload defaults.
+The HTTP workload uses a 1 MiB JSON payload. Both memory workloads use 448 MiB of initial capacity, 100 MiB linear increments and default GC settings. Explicit timing options override the defaults except for the fixed HeapGrowth ramp. Filters narrow the selection and keep the same per-workload defaults.
 
 ```powershell
 # Publish and run the complete matrix
@@ -101,11 +101,11 @@ The HTTP workload uses a 1 MiB JSON payload. Both memory scenarios use 448 MiB o
 
 With no arguments, `bench.py` runs GameLoop on .NET 11 CoreCLR. By default the CLI publishes every selected app. Use `--reuse` to publish only missing apps or `--no-build` to require existing builds. Pass `--dotnet <path>` to override both SDK variables for one command. See `& $py bench.py --help` for workload names and filters.
 
-## Game scenarios
+## Memory and Spine workloads
 
 [Open the full report in the local dashboard](http://127.0.0.1:8077/?report=20261226-135045-072938.csv) · [Spine and memory analysis](history/20261226-135045-072938.md#simulation-and-animation)
 
-The full run includes these five scenarios. To run a subset, select one in the dashboard or pass one or more names to `--workload`.
+The full run includes these five workloads. To run a subset, select one in the dashboard or pass one or more names to `--workload`.
 
 ### WASM memory growth
 
@@ -126,7 +126,7 @@ Remove-Item Env:BenchGrowthMiB
 
 `HeapGrowth` and `AssetChurn` default to a 448 MiB start and a 100 MiB linear growth step. Other workloads keep SDK defaults. Both options are link-time settings in [Directory.Build.props](src/Directory.Build.props). For another workload, pass `-p:BenchInitialMiB=448 -p:BenchGrowthMiB=100` to `dotnet publish` or set the corresponding environment variables before starting the runner or dashboard. Zero selects the SDK default for that setting. Rebuild after changing either value. The publish directory is shared, so `--reuse` and `--no-build` can pick up an earlier configuration.
 
-`BenchGrowthMiB=100` passes `-sMEMORY_GROWTH_LINEAR_STEP=104857600` to [Emscripten](https://emscripten.org/docs/tools_reference/settings_reference.html#memory-growth-linear-step). This controls excess capacity when a resize is needed. A larger allocation can require more than one step, and a failed growth attempt can be retried with a smaller increment. The setting does not control managed GC policy. The combined report uses linear growth and a 448 MiB start for all nine builds in both memory scenarios.
+`BenchGrowthMiB=100` passes `-sMEMORY_GROWTH_LINEAR_STEP=104857600` to [Emscripten](https://emscripten.org/docs/tools_reference/settings_reference.html#memory-growth-linear-step). This controls excess capacity when a resize is needed. A larger allocation can require more than one step, and a failed growth attempt can be retried with a smaller increment. The setting does not control managed GC policy. The combined report uses linear growth and a 448 MiB start for all nine builds in both memory workloads.
 
 Use the **WASM** detail tab to see when capacity first increased and how many steps caused growth. Compare runs with matching starts. The median, p95 and max refer to individual 8 MiB steps, including allocation and page writes. Capacity sampling happens outside the timer. These numbers include GC and first-use overhead and cannot isolate the cost of a single memory growth operation.
 
@@ -157,28 +157,19 @@ $jobs = @('--all', '--runtime', 'coreclr', 'native-aot', '--workload', 'HeapGrow
 
 The 8 MiB blocks in HeapGrowth expose a packing boundary. Two arrays with header overhead cannot fit into one 16 MiB segment. The 512 MiB payload is deliberately unchanged across GC profiles. AssetChurn also exercises reclamation of short-lived buffers, so it responds differently to GC settings.
 
-To reproduce the separate packing experiment, subtract 4096 from the byte array length in [HeapGrowth.cs](src/Scenarios/HeapGrowth.cs) and keep all 64 steps. Compare the first growth **step** because the standard workload assumes 8 MiB per step.
+To reproduce the separate packing experiment, subtract 4096 from the byte array length in [HeapGrowth.cs](src/Workloads/HeapGrowth.cs) and keep all 64 steps. Compare the first growth **step** because the standard workload assumes 8 MiB per step.
 
 Runtime source inspected at dotnet/runtime revision `ba7e71b3cf9` includes [segment defaults](https://github.com/dotnet/runtime/blob/ba7e71b3cf9/src/coreclr/gc/gcinternal.h#L4452-L4462), [large allocation rounding](https://github.com/dotnet/runtime/blob/ba7e71b3cf9/src/coreclr/gc/allocation.cpp#L3250-L3265), [WASM reservations](https://github.com/dotnet/runtime/blob/ba7e71b3cf9/src/coreclr/gc/wasm/gcenv.cpp#L155-L202) and [GC budget tuning](https://github.com/dotnet/runtime/blob/ba7e71b3cf9/src/coreclr/gc/dynamic_tuning.cpp#L1847-L1859). The measurements use the installed runtime packs.
 
 ### Spine skeleton loading and animation
 
-Use a local Spine 4.3 runtime checkout and the matching Models folder from the Spine JSON benchmark project. Set both variables before publishing or starting the dashboard. The source and models stay outside this repository.
+The [Spine C# runtime](src/Spine/Runtime) and [Raptor files](src/Spine/Models) are included. No extra checkout or environment variables are needed. The source and example data correspond to [Spine 4.3 commit 75a8048](https://github.com/EsotericSoftware/spine-runtimes/tree/75a8048c23631ca7f4bc03683bdb95e0ba649b89). The runtime omits the Unity and MonoGame color adapters. The benchmark uses the 4.3.75-beta export with LF line endings for the atlas and JSON. Keep the [Spine license](src/Spine/LICENSE) with the runtime.
 
 ```powershell
-$env:SpineRuntimesDir = 'D:\public-repos\spine-runtimes'
-$env:SpineModelsDir = 'D:\prog\spine-json-benchmarks\Models'
-& $py bench.py --all --workload SpineBinary SpineJson --reuse --warmup 3 --samples 21 --batch 1
-
-# Only the two additional scenarios, 18 combinations
-& $py bench.py --all --workload AssetChurn SpineCrowd --reuse --warmup 3 --samples 21 --batch 1
-
-# All five game scenarios in a new CSV
-& $py bench.py --all --workload HeapGrowth SpineBinary SpineJson AssetChurn SpineCrowd `
-    --reuse --warmup 3 --samples 21 --batch 1
+& $py bench.py --all --workload SpineBinary SpineJson SpineCrowd
 ```
 
-All Spine scenarios load the Raptor atlas and cache the input bytes before warmup. The two loader scenarios create a fresh skeleton definition on each call. `SpineBinary` reads `raptor-pro.skel` from a memory stream. `SpineJson` reads `raptor-pro.json` through a UTF-8 stream reader. The timed work includes JSON decoding and excludes HTTP, atlas parsing, textures and rendering. The checksum covers counts of bones, slots, skins and animations. It detects structural differences without checking every keyframe. **Input** is the raw skeleton file size. Download metrics cover code only. The local publish folder includes the Spine runtime license.
+All Spine workloads load the Raptor atlas and cache the input bytes before warmup. The two loader workloads create a fresh skeleton definition on each call. `SpineBinary` reads `raptor-pro.skel` from a memory stream. `SpineJson` reads `raptor-pro.json` through a UTF-8 stream reader. The timed work includes JSON decoding and excludes HTTP, atlas parsing, textures and rendering. The checksum covers counts of bones, slots, skins and animations. It detects structural differences without checking every keyframe. **Input** is the raw skeleton file size. Download metrics cover code only. The local publish folder includes the Spine runtime license.
 
 `SpineCrowd` reads the binary skeleton once and creates 100 independent skeletons and animation states sharing one definition. The looping walk animation starts at evenly spaced phases. Each call advances all actors by 1/60 s, applies animation, updates skeleton time and computes world transforms and constraints. The checksum samples quantized head heights. Batch 1 measures a single simulation tick. Rendering, texture uploads and the rest of the game loop are outside this timing, so 16.67 ms is an upper bound for a 60 FPS frame budget.
 
@@ -194,7 +185,7 @@ Each app runs in a fresh browser profile. Without `--all`, the CLI defaults to 3
 | `gc0`, `gc1`, `gc2` | Collection counts by generation. GC implementations can account for generations differently. |
 | `wasm_before`, `wasm_after`, `wasm_growth` | WASM linear memory capacity in bytes after runtime initialization, after the run, and the difference including warmup. Browser process RSS is outside the measurement. |
 | `growth_policy` | Policy detected in the active Emscripten loader. Unknown means the loader format was unrecognized. Older CSVs omit this field. |
-| `gc_conserve`, `gc_segment_mib` | Runtime-reported conservation level and requested segment size in MiB. Zero selects defaults. Available for the two CoreCLR and Native AOT memory scenarios. |
+| `gc_conserve`, `gc_segment_mib` | Runtime-reported conservation level and requested segment size in MiB. Zero selects defaults. Available for the two CoreCLR and Native AOT memory workloads. |
 | `gc_committed`, `gc_fragmented` | Bytes reported by GC.GetGCMemoryInfo after the final collection. Committed includes unused segment space. Fragmentation counts holes inside the heap. Both are final snapshots and can be much smaller than the WASM high-water mark. |
 | `growth_steps`, `first_growth_mib` | Measured batches with a capacity increase in HeapGrowth or AssetChurn. Only HeapGrowth reports the live payload in MiB at the first increase. Zero means no increase. |
 | `input_bytes` | Raw model or HTTP payload size, excluding the Spine atlas. |
@@ -213,7 +204,20 @@ Each run appends and flushes one row per successful combination to `history/<tim
 - `AutofacGeneratedFactories` creates 100 entities via `Func<object, Entity>` in separate scopes of one container. `AutofacGeneratedFactoriesRegisterEachTime` builds a new container per entity. Both verify the constructor argument. See the [linker descriptor](src/Autofac.LinkDescription.xml) and [constructor annotations](src/Factories.cs). Autofac 8.4.0 reports IL2104 and IL3053 during Native AOT publication.
 - `GenericClasses` constructs closed generic types through reflection. `GenericClassesLevel2` also constructs and invokes a generic method. Only these workloads generate 10,000 reference types. The [linker descriptor](src/LinkDescription.xml) preserves the types and generic class members. Both workloads ran on the tested .NET 12 Native AOT build despite IL2026 and IL3050 warnings. Recheck the results and checksums when changing types or SDKs.
 
-To add a workload, create `src/Workloads/Name.cs` with a static `Workload` class and a `public static ValueTask<int> Run()` method. Return a deterministic value that depends on the work. See [GameLoop.cs](src/Workloads/GameLoop.cs). Add workload-specific dependencies to [memtest.csproj](src/memtest.csproj) under a condition on `$(Workload)`.
+### Add a workload
+
+Create `src/Workloads/Name.cs`. The CLI and dashboard discover the filename. Each publish compiles one sealed `Workload` class. For example, this is the complete [Empty](src/Workloads/Empty.cs) workload.
+
+```csharp
+sealed class Workload : Benchmark
+{
+    public override ValueTask<int> Run(RunConfig config) => new(0);
+}
+```
+
+Return a deterministic checksum of the work, as in [GameLoop](src/Workloads/GameLoop.cs). The runner passes the same immutable `RunConfig(Warmup, Samples, Batch)` to every call. Override `ValueTask Setup(RunConfig config)` for untimed initialization before warmup. Keep per-run state on the instance. [SpineBenchmark](src/Spine/SpineBenchmark.cs) shares model loading and [MemoryBenchmark](src/MemoryBenchmark.cs) samples capacity outside the timed loop.
+
+Run `& $py bench.py --workload Name` to publish and measure it. Only workloads with special inputs or timing need an entry in `DEFAULTS` in [bench.py](bench.py). Scope extra build dependencies to the relevant workloads in [memtest.csproj](src/memtest.csproj).
 
 ## Run a published app directly
 

@@ -1,14 +1,14 @@
 using Spine;
 
-static partial class Workload
+sealed class Workload : SpineBenchmark
 {
     const float Delta = 1f / 60;
-    static readonly (Skeleton Skeleton, AnimationState State, Bone Head)[] Actors = new (Skeleton, AnimationState, Bone)[100];
+    readonly (Skeleton Skeleton, AnimationState State, Bone Head)[] Actors = new (Skeleton, AnimationState, Bone)[100];
 
-    public static async Task Setup()
+    public override async ValueTask Setup(RunConfig config)
     {
         var loader = new SkeletonBinary(await Load("skel"));
-        using var stream = new MemoryStream(input, writable: false);
+        using var stream = new MemoryStream(Input, writable: false);
         var data = loader.ReadSkeletonData(stream);
         var states = new AnimationStateData(data);
         var walk = data.FindAnimation("walk");
@@ -21,7 +21,7 @@ static partial class Workload
         }
     }
 
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         int checksum = 0;
         foreach (var (skeleton, state, head) in Actors)

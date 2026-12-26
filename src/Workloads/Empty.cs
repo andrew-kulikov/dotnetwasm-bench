@@ -1,4 +1,4 @@
-static class Workload
+sealed class Workload : Benchmark
 {
-    public static ValueTask<int> Run() => new(0);
+    public override ValueTask<int> Run(RunConfig config) => new(0);
 }

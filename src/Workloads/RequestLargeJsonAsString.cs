@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
 
-static class Workload
+sealed class Workload : Benchmark
 {
     static readonly HttpClient Client = new();
 
-    public static async ValueTask<int> Run()
+    public override async ValueTask<int> Run(RunConfig config)
     {
         using var location = JSHost.GlobalThis.GetPropertyAsJSObject("location")!;
         var url = location.GetPropertyAsString("origin") + "/payload.json";

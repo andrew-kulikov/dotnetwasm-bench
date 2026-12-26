@@ -1,10 +1,10 @@
 using System.Text.Json;
 
-static class Workload
+sealed class Workload : Benchmark
 {
     static readonly TestDto[] Items = JsonData.Create();
 
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         var type = JsonData.Default.TestDtoArray;
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(Items, type);

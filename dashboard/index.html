@@ -37,10 +37,7 @@
           <button type="button" class="plain" id="clear">Clear</button>
         </div>
       </div>
-      <div id="workloads">
-        <div id="base" class="choices" role="group" aria-label="Base workloads"></div>
-        <div id="scenarios" class="choices" role="group" aria-label="Game scenarios"></div>
-      </div>
+      <div id="workloads" class="choices" role="group" aria-label="Workloads"></div>
       <div class="params">
         <label class="repeat">Warmup<input id="warmup" type="number" value="3" min="0" max="10000" required></label>
         <label class="repeat">Samples<input id="samples" type="number" value="21" min="1" max="10000" required></label>
@@ -110,7 +107,7 @@
   <p><b>GC settings.</b> Select HeapGrowth or AssetChurn with CoreCLR or Native AOT. Conserve (0–9) trades more collections for lower memory use. Segment size is an experimental startup request, not the actual large object segment size. Rebuild once if using older apps.</p>
   <p><b>GC committed and fragmented.</b> Both are snapshots at the final full GC. Committed includes unused space in GC segments. Fragmented counts holes within the heap and excludes unused segment tails. Neither is a peak or a measure of browser RAM.</p>
   <p><b>WASM.</b> Start and end are linear memory capacities before warmup and after the run. Growth includes warmup. Different runtimes start with different capacities. None of these values measures process RAM.</p>
-  <p><b>Growth policy.</b> The two memory scenarios request a 448 MiB start and 100 MiB linear increments. Large requests or a failed growth attempt can change the increment. Check the policy and actual start before comparing results. Older CSVs omit the policy.</p>
+  <p><b>Growth policy.</b> The two memory workloads request a 448 MiB start and 100 MiB linear increments. Large requests or a failed growth attempt can change the increment. Check the policy and actual start before comparing results. Older CSVs omit the policy.</p>
   <p><b>HeapGrowth.</b> Each timed step allocates and touches another 8 MiB. First growth shows the live payload when capacity first increased. Growth steps counts steps with an increase. Max is the slowest batch mean.</p>
   <p><b>AssetChurn.</b> A transition keeps 128 MiB of shared data and the outgoing 128 MiB level live while loading a replacement. Growth steps counts measured batches with increased WASM capacity, excluding warmup. Retained Δ compares the managed heap after GC to its post-warmup baseline.</p>
   <p><b>SpineCrowd.</b> Each call advances 100 Raptor instances by one 60 Hz tick. The time includes animation and world transforms. Skeleton loading and rendering are excluded.</p>

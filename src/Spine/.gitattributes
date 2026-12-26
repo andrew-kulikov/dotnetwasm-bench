@@ -1,0 +1,3 @@
+Models/*.json text eol=lf
+Models/*.atlas text eol=lf
+Models/*.skel binary

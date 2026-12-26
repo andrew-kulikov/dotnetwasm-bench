@@ -12,47 +12,26 @@
 
   <ItemGroup>
     <Compile Include="Program.cs;Properties/AssemblyInfo.cs" />
-    <Compile Include="Workloads/$(Workload).cs" Condition="Exists('Workloads/$(Workload).cs')" />
-    <Compile Include="Scenarios/$(Workload).cs" Condition="Exists('Scenarios/$(Workload).cs')" />
+    <Compile Include="Workloads/$(Workload).cs" />
+    <Compile Include="MemoryBenchmark.cs" Condition="'$(MemoryWorkload)' == 'true'" />
     <StaticWebAssetFingerprintPattern Include="JS" Pattern="*.js" Expression="#[.{fingerprint}]!" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(Workload)' == 'HeapGrowth'">
-    <DefineConstants>$(DefineConstants);HEAP_GROWTH</DefineConstants>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Workload)' == 'AssetChurn'">
-    <DefineConstants>$(DefineConstants);ASSET_CHURN</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(MemoryScenario)' == 'true' and '$(UseMonoRuntime)' != 'true'">
-    <DefineConstants>$(DefineConstants);GC_DIAGNOSTICS</DefineConstants>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Workload)' == 'SpineBinary' or '$(Workload)' == 'SpineJson' or '$(Workload)' == 'SpineCrowd'">
-    <DefineConstants>$(DefineConstants);SPINE</DefineConstants>
+  <PropertyGroup Condition="$(Workload.StartsWith('Spine'))">
     <Nullable>annotations</Nullable>
-    <SpineSource>$(SpineRuntimesDir)/spine-csharp/src</SpineSource>
-    <SpineExtension Condition="'$(Workload)' != 'SpineJson'">skel</SpineExtension>
-    <SpineExtension Condition="'$(Workload)' == 'SpineJson'">json</SpineExtension>
+    <SpineModel>raptor-pro.skel</SpineModel>
+    <SpineModel Condition="'$(Workload)' == 'SpineJson'">raptor-pro.json</SpineModel>
   </PropertyGroup>
-  <ItemGroup Condition="'$(SpineExtension)' != ''">
-    <Compile Include="SpineFixture.cs" />
-    <Compile Include="$(SpineSource)/**/*.cs" Exclude="$(SpineSource)/ColorUnity.cs;$(SpineSource)/ColorMono.cs"
-             Condition="'$(SpineRuntimesDir)' != ''" />
+  <ItemGroup Condition="'$(SpineModel)' != ''">
+    <Compile Include="Spine/**/*.cs" />
+    <Content Include="Spine/Models/$(SpineModel);Spine/Models/raptor.atlas;Spine/LICENSE"
+             Link="wwwroot/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="CheckSpine" BeforeTargets="CoreCompile" Condition="'$(SpineExtension)' != ''">
-    <Error Condition="!Exists('$(SpineSource)/SkeletonJson.cs') or !Exists('$(SpineModelsDir)/raptor-pro.$(SpineExtension)') or !Exists('$(SpineModelsDir)/raptor.atlas')"
-           Text="Set SpineRuntimesDir and SpineModelsDir to the local Spine 4.3 checkout and benchmark Models folder." />
-  </Target>
-  <Target Name="CopySpineData" AfterTargets="Publish" Condition="'$(SpineExtension)' != ''">
-    <Copy SourceFiles="$(SpineModelsDir)/raptor-pro.$(SpineExtension);$(SpineModelsDir)/raptor.atlas;$(SpineRuntimesDir)/LICENSE"
-          DestinationFolder="$(PublishDir)wwwroot/" />
-  </Target>
 
   <ItemGroup Condition="'$(Workload)' == 'FileStream' or '$(Workload)' == 'Json' or '$(Workload)' == 'RequestLargeJsonAsString'">
     <Compile Include="JsonData.cs" />
   </ItemGroup>
-  <ItemGroup Condition="'$(Workload)' == 'AutofacGeneratedFactories' or '$(Workload)' == 'AutofacGeneratedFactoriesRegisterEachTime'">
+  <ItemGroup Condition="$(Workload.StartsWith('Autofac'))">
     <PackageReference Include="Autofac" Version="8.4.0" />
     <Compile Include="Factories.cs" />
     <TrimmerRootDescriptor Include="Autofac.LinkDescription.xml" />
@@ -60,13 +39,13 @@
   </ItemGroup>
 
   <Target Name="GenerateTypes" BeforeTargets="CoreCompile"
-          Condition="'$(Workload)' == 'GenericClasses' or '$(Workload)' == 'GenericClassesLevel2'">
+          Condition="$(Workload.StartsWith('GenericClasses'))">
     <Exec Command="python generate_test_classes.py &quot;$(IntermediateOutputPath)Types.g.cs&quot;" />
     <ItemGroup>
       <Compile Include="GenericClass.cs;$(IntermediateOutputPath)Types.g.cs" />
     </ItemGroup>
   </Target>
-  <ItemGroup Condition="'$(Workload)' == 'GenericClasses' or '$(Workload)' == 'GenericClassesLevel2'">
+  <ItemGroup Condition="$(Workload.StartsWith('GenericClasses'))">
     <TrimmerRootDescriptor Include="LinkDescription.xml" />
   </ItemGroup>
 
@@ -84,6 +63,6 @@
            Text="Browser Native AOT requires net12.0." />
     <Error Condition="'$(BenchRuntime)' != 'mono' and '$(BenchRuntime)' != 'mono-jiterpreter' and '$(BenchRuntime)' != 'mono-aot' and '$(BenchRuntime)' != 'coreclr' and '$(BenchRuntime)' != 'native-aot'"
            Text="Unknown BenchRuntime: $(BenchRuntime)" />
-    <Error Condition="!Exists('Workloads/$(Workload).cs') and !Exists('Scenarios/$(Workload).cs')" Text="Unknown Workload: $(Workload)" />
+    <Error Condition="!Exists('Workloads/$(Workload).cs')" Text="Unknown Workload: $(Workload)" />
   </Target>
 </Project>

@@ -1,6 +1,6 @@
-static class Workload
+sealed class Workload : Benchmark
 {
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         var blocks = new byte[64][];
         for (int i = 0; i < blocks.Length; i++)

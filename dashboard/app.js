@@ -20,7 +20,6 @@ const columns = {
            ['br', 'Brotli, KiB', 1024], ['zstd', 'Zstd, KiB', 1024], ['input_bytes', 'Input, KiB', 1024]]
 };
 const has = (r, key) => r[key] != null && r[key] !== '';
-const memoryScenarios = ['HeapGrowth', 'AssetChurn'];
 const unique = array => [...new Set(array)];
 const number = new Intl.NumberFormat('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
 const tfm = value => '.NET ' + value.slice(3).replace('.0', '');
@@ -55,7 +54,7 @@ function setupWorkloads() {
         box.value = name;
         box.checked = name === 'GameLoop';
         label.append(box, name);
-        $(catalog.scenarios.includes(name) ? 'scenarios' : 'base').append(label);
+        $('workloads').append(label);
     }
 }
 
@@ -93,7 +92,7 @@ function updateStatus() {
         label.hidden = ramp;
         label.querySelector('input').disabled = ramp;
     }
-    const showGC = jobs.length && loads.every(w => memoryScenarios.includes(w)) &&
+    const showGC = jobs.length && loads.every(w => catalog.memory.includes(w)) &&
         jobs.every(([, mode]) => ['coreclr', 'native-aot'].includes(mode));
     for (const label of document.querySelectorAll('.gc')) {
         label.hidden = !showGC;
@@ -104,7 +103,7 @@ function updateStatus() {
     const hints = [];
     if (!jobs.length) hints.push('Select at least one workload.');
     if (jobs.length && !ramp && !$('batch').value)
-        hints.push('Auto uses 3 calls per sample for base workloads and 1 for game scenarios.');
+        hints.push('Auto uses 1 call per sample for Spine and memory workloads, 3 for all others.');
     if (loads.includes('HeapGrowth')) hints.push('HeapGrowth always runs 64 cold steps of 8 MiB.');
     if (count) hints.push('Builds to publish · ' + count);
     $('runHint').textContent = hints.join(' ');
@@ -117,8 +116,8 @@ function comparisonWarnings(data) {
     else if (unique(data.map(r => r.checksum)).length > 1)
         warnings.push('Checksums differ.');
     if (unique(data.map(r => r.browser)).length > 1) warnings.push('Browser versions differ.');
-    if (memoryScenarios.includes(data[0]?.workload) && unique(data.map(r => r.wasm_before)).length > 1)
-        warnings.push('Memory scenarios start at different WASM capacities. Compare rows with matching starts.');
+    if (catalog.memory.includes(data[0]?.workload) && unique(data.map(r => r.wasm_before)).length > 1)
+        warnings.push('Memory workloads start at different WASM capacities. Compare rows with matching starts.');
     return warnings;
 }
 
@@ -290,7 +289,7 @@ function matrix() {
                 td.textContent = r && has(r, key) ? number.format(r[key] / scale) : '—';
                 if (!r || !has(r, key)) continue;
                 td.title = [r.runtime, r.browser, r.growth_policy, r[key] + (scale === 1 ? ' ' + unit : ' B')].filter(Boolean).join(' · ');
-                if (!memoryScenarios.includes(load) && ['median_ms','p95_ms','max_ms','allocated_per_op','raw','gzip','br','zstd'].includes(key)
+                if (!catalog.memory.includes(load) && ['median_ms','p95_ms','max_ms','allocated_per_op','raw','gzip','br','zstd'].includes(key)
                     && +r[key] === min && min < Math.max(...values)) td.className = 'best';
             }
         }
@@ -349,7 +348,7 @@ async function refresh(preferred, compare) {
     $('browser').textContent = {chrome:'Chrome', msedge:'Edge', chromium:'Chromium'}[catalog.browser] + ' · local';
     const frameworks = unique(catalog.jobs.map(j => j[0])).reverse();
     options('framework', [...frameworks.map(f => [f, tfm(f)]), ['*', 'All versions']], $('framework').value);
-    if (!$('base').childElementCount) setupWorkloads();
+    if (!$('workloads').childElementCount) setupWorkloads();
     updateMode();
     const hasData = catalog.reports.length > 0;
     $('results').hidden = $('historyTitle').hidden = !hasData;
@@ -367,8 +366,6 @@ $('config').onsubmit = async event => {
     const args = {rebuild: $('rebuild').checked, workloads: selectedWorkloads(), batch: $('batch').value || null};
     for (const key of ['framework', 'mode', 'warmup', 'samples'])
         args[key] = $(key).value;
-    if (args.workloads.length === 1 && args.workloads[0] === 'HeapGrowth')
-        Object.assign(args, {warmup: 0, samples: 64, batch: 1});
     args.json_mb = $('payload').hidden ? 1 : $('json_mb').value;
     if (!$('gc_conserve').disabled) {
         args.gc_conserve = $('gc_conserve').value;

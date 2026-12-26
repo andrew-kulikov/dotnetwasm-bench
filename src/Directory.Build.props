@@ -4,9 +4,9 @@
     <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <BenchRuntime Condition="'$(BenchRuntime)' == ''">coreclr</BenchRuntime>
     <Workload Condition="'$(Workload)' == ''">GameLoop</Workload>
-    <MemoryScenario Condition="'$(Workload)' == 'HeapGrowth' or '$(Workload)' == 'AssetChurn'">true</MemoryScenario>
-    <BenchInitialMiB Condition="'$(BenchInitialMiB)' == '' and '$(MemoryScenario)' == 'true'">448</BenchInitialMiB>
-    <BenchGrowthMiB Condition="'$(BenchGrowthMiB)' == '' and '$(MemoryScenario)' == 'true'">100</BenchGrowthMiB>
+    <MemoryWorkload Condition="'$(Workload)' == 'HeapGrowth' or '$(Workload)' == 'AssetChurn'">true</MemoryWorkload>
+    <BenchInitialMiB Condition="'$(BenchInitialMiB)' == '' and '$(MemoryWorkload)' == 'true'">448</BenchInitialMiB>
+    <BenchGrowthMiB Condition="'$(BenchGrowthMiB)' == '' and '$(MemoryWorkload)' == 'true'">100</BenchGrowthMiB>
     <BenchGrowthMiB Condition="'$(BenchGrowthMiB)' == ''">0</BenchGrowthMiB>
     <WasmInitialHeapSize Condition="'$(BenchInitialMiB)' != '' and '$(BenchInitialMiB)' != '0'">$([MSBuild]::Multiply($(BenchInitialMiB), 1048576))</WasmInitialHeapSize>
     <EmccExtraLDFlags Condition="'$(BenchGrowthMiB)' != '0'">$(EmccExtraLDFlags) -sMEMORY_GROWTH_LINEAR_STEP=$([MSBuild]::Multiply($(BenchGrowthMiB), 1048576))</EmccExtraLDFlags>

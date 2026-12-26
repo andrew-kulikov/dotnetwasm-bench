@@ -1,7 +1,7 @@
-static class Workload
+sealed class Workload : Benchmark
 {
     // Fixed-point positions, velocity, arena bounds and bouncing on both axes.
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         var actors = new Actor[4096];
         for (int i = 0; i < actors.Length; i++)

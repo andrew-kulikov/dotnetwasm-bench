@@ -1,4 +1,4 @@
-static class Workload
+sealed class Workload : Benchmark
 {
     sealed class Signal
     {
@@ -6,7 +6,7 @@ static class Workload
         public void Raise() => Changed?.Invoke();
     }
 
-    public static ValueTask<int> Run()
+    public override ValueTask<int> Run(RunConfig config)
     {
         var signal = new Signal();
         int calls = 0;

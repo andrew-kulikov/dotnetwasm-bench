@@ -10,6 +10,7 @@ import statistics
 import subprocess
 from compression import zstd
 from copy import copy
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -29,20 +30,37 @@ OUT = ROOT / "artifacts"
 HISTORY = ROOT / "history"
 GC_SEGMENTS = (0, 8, 16, 32, 64, 128)
 WORKLOADS = sorted(p.stem for p in (ROOT / "src/Workloads").glob("*.cs"))
-SCENARIOS = sorted(p.stem for p in (ROOT / "src/Scenarios").glob("*.cs"))
-ALL_WORKLOADS = WORKLOADS + SCENARIOS
 RUNTIMES = {
     "net10.0": ["mono", "mono-jiterpreter", "mono-aot"],
     "net11.0": ["mono", "mono-jiterpreter", "mono-aot", "coreclr"],
     "net12.0": ["coreclr", "native-aot"],
 }
 
+@dataclass(frozen=True)
+class WorkloadDefaults:
+    batch: int = 3
+    memory: bool = False
+    asset: str | None = None
+    fixed_timing: tuple[int, int, int] | None = None
+
+
+# Only workloads with nonstandard inputs or timing need an entry.
+DEFAULTS = {
+    "AssetChurn": WorkloadDefaults(batch=1, memory=True),
+    "HeapGrowth": WorkloadDefaults(batch=1, memory=True, fixed_timing=(0, 64, 1)),
+    "SpineBinary": WorkloadDefaults(batch=1, asset="raptor-pro.skel"),
+    "SpineCrowd": WorkloadDefaults(batch=1, asset="raptor-pro.skel"),
+    "SpineJson": WorkloadDefaults(batch=1, asset="raptor-pro.json"),
+    "RequestLargeJsonAsString": WorkloadDefaults(asset="payload.json"),
+}
+MEMORY_WORKLOADS = [name for name, defaults in DEFAULTS.items() if defaults.memory]
+
 # Optional machine-local paths. Explicit shell settings take precedence.
 local_paths = ROOT / "bench.env"
 if local_paths.is_file():
     for line in local_paths.read_text(encoding="utf-8-sig").splitlines():
         key, _, value = line.partition("=")
-        if key in ("DOTNET_11", "DOTNET_12", "SpineRuntimesDir", "SpineModelsDir") and value.strip():
+        if key in ("DOTNET_11", "DOTNET_12") and value.strip():
             os.environ.setdefault(key, value.strip())
 
 
@@ -60,7 +78,7 @@ def published(site):
 
 
 def supports_gc(job):
-    return job[1] in ("coreclr", "native-aot") and job[2] in ("HeapGrowth", "AssetChurn")
+    return job[1] in ("coreclr", "native-aot") and job[2] in MEMORY_WORKLOADS
 
 
 def growth_policy(site):
@@ -125,11 +143,12 @@ def sizes(data):
 
 def run_settings(args, workload):
     args = copy(args)
-    if workload == "HeapGrowth":
-        # One cold ramp. Repeating the ramp in the same instance would reuse the expanded heap.
-        args.warmup, args.samples, args.batch = 0, 64, 1
+    defaults = DEFAULTS.get(workload, WorkloadDefaults())
+    if defaults.fixed_timing:
+        args.warmup, args.samples, args.batch = defaults.fixed_timing
     elif args.batch is None:
-        args.batch = 1 if workload in SCENARIOS else 3
+        args.batch = defaults.batch
+    args.asset = defaults.asset
     return args
 
 
@@ -142,28 +161,26 @@ def run(pw, args, framework, runtime, workload):
         subprocess.run([dotnet, "publish", str(PROJECT), "-c", "Release", "-v:q",
                         f"-p:BenchFramework={framework}", f"-p:BenchRuntime={runtime}",
                         f"-p:Workload={workload}"], check=True)
-    if workload == "RequestLargeJsonAsString":
-        generate_json_file(args.json_mb, site / "payload.json")
+    if args.asset == "payload.json":
+        generate_json_file(args.json_mb, site / args.asset)
 
     result, code = measure(pw, site, args)
     if args.gc_conserve or args.gc_segment_mib:
         if (result.get("gc_conserve"), result.get("gc_segment_mib")) != (args.gc_conserve, args.gc_segment_mib):
-            raise RuntimeError("GC settings unavailable. Rebuild the memory scenarios.")
+            raise RuntimeError("GC settings unavailable. Rebuild the memory workloads.")
     for key in ("gc_conserve", "gc_segment_mib", "gc_committed", "gc_fragmented"):
         result.setdefault(key, None)
     times = result.pop("times_ms")
-    asset = {"SpineBinary": "raptor-pro.skel", "SpineCrowd": "raptor-pro.skel", "SpineJson": "raptor-pro.json",
-             "RequestLargeJsonAsString": "payload.json"}.get(workload)
     result.setdefault("growth_steps", None)
     result.setdefault("first_growth_mib", None)
     totals = {k: sum(size[k] for size in code.values()) for k in ("raw", "gzip", "br", "zstd")}
     row = dict(framework=framework, mode=runtime, workload=workload,
-               json_mb=args.json_mb if workload == "RequestLargeJsonAsString" else None,
+               json_mb=args.json_mb if args.asset == "payload.json" else None,
                **result, allocated_per_op=result["allocated_bytes"] / (args.samples * args.batch),
                median_ms=statistics.median(times), p95_ms=sorted(times)[math.ceil(.95 * len(times)) - 1],
                max_ms=max(times), wasm_growth=result["wasm_after"] - result["wasm_before"],
                growth_policy=growth_policy(site),
-               input_bytes=(site / asset).stat().st_size if asset else None,
+               input_bytes=(site / args.asset).stat().st_size if args.asset else None,
                **totals)
     return row, times, code
 
@@ -213,16 +230,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dotnet", help="Override DOTNET_11 / DOTNET_12 for this run")
     parser.add_argument("--all", action="store_true",
-                        help="Run all workloads, including Spine and memory scenarios, on all compatible runtimes")
+                        help="Run all workloads on all compatible runtimes")
     parser.add_argument("--framework", nargs="+", choices=RUNTIMES)
     parser.add_argument("--runtime", nargs="+", metavar="MODE",
                         choices=sorted({mode for modes in RUNTIMES.values() for mode in modes}),
                         help="%(choices)s")
-    parser.add_argument("--workload", nargs="+", choices=ALL_WORKLOADS,
-                        metavar="NAME", help=", ".join(ALL_WORKLOADS))
+    parser.add_argument("--workload", nargs="+", choices=WORKLOADS,
+                        metavar="NAME", help=", ".join(WORKLOADS))
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--samples", type=int, help="Measured batches (default 15, with --all 21)")
-    parser.add_argument("--batch", type=int, help="Calls per batch (default 1, with --all 3 for base workloads)")
+    parser.add_argument("--batch", type=int, help="Calls per batch (default 1, with --all 3 except Spine and memory workloads)")
     parser.add_argument("--json-mb", type=int, default=1, help="Payload size for RequestLargeJsonAsString")
     parser.add_argument("--gc-conserve", type=int, choices=range(10), default=0, help="GCConserveMemory level")
     parser.add_argument("--gc-segment-mib", type=int, choices=GC_SEGMENTS, default=0,
@@ -233,7 +250,7 @@ def main():
     builds.add_argument("--reuse", action="store_true", help="Publish missing applications only")
     args = parser.parse_args()
     frameworks = args.framework or (RUNTIMES if args.all else ["net11.0"])
-    workloads = args.workload or (ALL_WORKLOADS if args.all else ["GameLoop"])
+    workloads = args.workload or (WORKLOADS if args.all else ["GameLoop"])
     if args.samples is None:
         args.samples = 21 if args.all else 15
     if args.batch is None and not args.all:

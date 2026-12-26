@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 
-static class Workload
+sealed class Workload : Benchmark
 {
-    public static unsafe ValueTask<int> Run()
+    public override unsafe ValueTask<int> Run(RunConfig config)
     {
         const int length = 4 * 1024 * 1024;
         byte* data = (byte*)NativeMemory.Alloc(length);

@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 import bench
 
-JOBS = list(bench.variants(bench.RUNTIMES, None, bench.ALL_WORKLOADS))
+JOBS = list(bench.variants(bench.RUNTIMES, None, bench.WORKLOADS))
 running = Lock()
 progress = {"running": False}
 
@@ -45,8 +45,6 @@ def describe(path):
     policies = {r.get("growth_policy") for r in rows}
     loads = {j[2] for j in jobs}
     title = next(iter(loads)) if len(loads) == 1 else f"{len(loads)} workloads"
-    if loads == set(bench.SCENARIOS):
-        title = "Game scenarios"
     policy = next(iter(policies)) if len(policies) == 1 else None
     settings = {(r.get("gc_conserve"), r.get("gc_segment_mib")) for r in rows}
     conserve, segment = next(iter(settings)) if len(settings) == 1 else (None, None)
@@ -58,7 +56,7 @@ def describe(path):
         policy = f"{policy} · {gc}" if policy else gc
         if len(loads) == 1:
             title += " · " + gc
-    if loads == {"HeapGrowth", "AssetChurn"} and policy:
+    if loads == set(bench.MEMORY_WORKLOADS) and policy:
         title = "Memory · " + policy
     return dict(count=len(jobs), full=jobs.issuperset(JOBS), title=title, policy=policy,
                 notes=path.with_suffix(".md").is_file())
@@ -81,7 +79,7 @@ class Dashboard(SimpleHTTPRequestHandler):
         if path == "/api":
             ready = [job for job in JOBS if bench.published(bench.OUT.joinpath(*job, "publish/wwwroot"))]
             files = reports()
-            return self.respond(dict(jobs=JOBS, ready=ready, scenarios=bench.SCENARIOS, reports=list(files),
+            return self.respond(dict(jobs=JOBS, ready=ready, memory=bench.MEMORY_WORKLOADS, reports=list(files),
                                      summary={name: describe(path) for name, path in files.items()},
                                      browser=self.server.browser))
         if path.startswith(("/rows/", "/csv/", "/notes/")):
@@ -121,7 +119,7 @@ class Dashboard(SimpleHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError()
             workloads = data.get("workloads", [data.get("workload")])
-            if not isinstance(workloads, list) or not workloads or not set(workloads) <= set(bench.ALL_WORKLOADS):
+            if not isinstance(workloads, list) or not workloads or not set(workloads) <= set(bench.WORKLOADS):
                 raise ValueError()
             jobs = [(tfm, mode, workload) for tfm, mode, workload in JOBS
                     if data["framework"] in (tfm, "*") and data["mode"] in (mode, "*")
